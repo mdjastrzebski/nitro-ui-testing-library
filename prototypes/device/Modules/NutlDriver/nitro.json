@@ -1,0 +1,22 @@
+{
+  "environment": "bare",
+  "cxxNamespace": [
+    "app",
+    "nutldriver"
+  ],
+  "apple": {
+    "moduleName": "NutlDriver"
+  },
+  "android": {
+    "namespace": [
+      "app",
+      "nutldriver"
+    ],
+    "cxxLibName": "NutlDriver"
+  },
+  "ignorePaths": [
+    "**/node_modules",
+    "**/.build",
+    "**/.swiftpm"
+  ]
+}
