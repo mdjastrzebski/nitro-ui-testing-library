@@ -49,6 +49,21 @@ describe('with real timers', () => {
     expect(result).toBe('done')
   })
 
+  test('waitFor retries when a proxy provides `then` through a get trap', async () => {
+    let attempts = 0
+    const createLazyPromise = () => {
+      attempts++
+      const promise = attempts < 3 ? Promise.reject(new Error('not yet')) : Promise.resolve('done')
+      const then = promise.then.bind(promise)
+      return new Proxy({} as Promise<string>, {
+        get: (_target, prop) => (prop === 'then' ? then : undefined),
+      })
+    }
+
+    await expect(waitFor(createLazyPromise)).resolves.toBe('done')
+    expect(attempts).toBe(3)
+  })
+
   test('waitFor rejects with the last error on timeout', async () => {
     await expect(
       waitFor(

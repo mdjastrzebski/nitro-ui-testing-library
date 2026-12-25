@@ -178,4 +178,25 @@ describe('toHaveStyle and toHaveLayout', () => {
     expect(message).toMatch(/Received:[\s\S]*"?background"?: "red"/)
     expect(message).not.toContain('cornerRadius')
   })
+
+  test('read inherited and non-enumerable properties', async () => {
+    class Theme {
+      get background() {
+        return 'red' as const
+      }
+    }
+
+    const layout = Object.defineProperty({}, 'padding', { value: 16, enumerable: false })
+    await render(<View style={new Theme()} layout={layout} />)
+
+    expect(screen.root).toHaveStyle({ background: 'red' })
+    expect(screen.root).toHaveLayout({ padding: 16 })
+
+    const styleMessage = failureMessage(() =>
+      expect(screen.root).toHaveStyle({ background: 'blue' }),
+    )
+    expect(styleMessage).toMatch(/Received:.*"?background"?: "red"/s)
+    const layoutMessage = failureMessage(() => expect(screen.root).toHaveLayout({ padding: 8 }))
+    expect(layoutMessage).toMatch(/Received:.*"?padding"?: 16/s)
+  })
 })

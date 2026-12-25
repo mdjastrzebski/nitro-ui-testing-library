@@ -6,19 +6,21 @@ export function matchesSubset(
   actual: unknown,
   expected: Record<string, unknown>,
 ): boolean {
-  const record: Record<string, unknown> =
-    actual != null && typeof actual === 'object' ? { ...actual } : {}
+  const record = isRecord(actual) ? actual : {}
   return Object.entries(expected).every(([key, value]) => context.equals(record[key], value))
 }
 
 /** Picks the entries of `actual` that `expected` checks, for failure messages. */
 export function pick(actual: unknown, expected: Record<string, unknown>) {
-  if (actual == null || typeof actual !== 'object') return actual
-  const record: Record<string, unknown> = { ...actual }
+  if (!isRecord(actual)) return actual
   const picked: Record<string, unknown> = {}
   for (const key of Object.keys(expected)) {
-    if (key in record) picked[key] = record[key]
+    if (key in actual) picked[key] = actual[key]
   }
 
   return picked
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
 }
