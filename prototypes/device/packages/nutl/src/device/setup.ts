@@ -37,4 +37,11 @@ for (const [name, matcher] of Object.entries(matchers)) {
   })
 }
 
+// React's async `act()` schedules its flush with a MessageChannel, which Hermes lacks.
+const globals = globalThis as any
+globals.MessageChannel ??= class {
+  port1: { onmessage: (() => void) | null } = { onmessage: null }
+  port2 = { postMessage: () => void setTimeout(() => this.port1.onmessage?.(), 0) }
+}
+
 afterEach(cleanup)

@@ -5,6 +5,9 @@ internal import UIKit
 
 /// Test-only. Builds touches with private UIKit API, like react-native-harness, KIF and EarlGrey do.
 final class HybridNutlDriver: HybridNutlDriverSpec {
+  // Observes the keyboard before the first touch can show it.
+  private let transitions = KeyboardTransitions.shared
+
   func tap(x: Double, y: Double) throws -> any Promise<Void> {
     return try send(points: [CGPoint(x: x, y: y)])
   }
@@ -19,11 +22,34 @@ final class HybridNutlDriver: HybridNutlDriverSpec {
   }
 
   func insertText(text: String) throws {
-    try focusedInput().insertText(text)
+    let input = try focusedInput()
+    guard shouldChange(input, deleting: false, replacement: text) else { return }
+    input.insertText(text)
   }
 
   func deleteBackward() throws {
-    try focusedInput().deleteBackward()
+    let input = try focusedInput()
+    guard shouldChange(input, deleting: true, replacement: "") else { return }
+    input.deleteBackward()
+  }
+
+  /// The keyboard asks the delegate before each edit, but `insertText` and `deleteBackward` don't.
+  private func shouldChange(_ input: any UIKeyInput, deleting: Bool, replacement: String) -> Bool {
+    guard let editor = input as? any UITextInput, let selection = editor.selectedTextRange else { return true }
+    let start = editor.offset(from: editor.beginningOfDocument, to: selection.start)
+    var range = NSRange(location: start, length: editor.offset(from: selection.start, to: selection.end))
+    if deleting, range.length == 0 {
+      guard start > 0, let previous = editor.position(from: selection.start, offset: -1) else { return true }
+      let location = editor.offset(from: editor.beginningOfDocument, to: previous)
+      range = NSRange(location: location, length: start - location)
+    }
+    if let field = input as? UITextField {
+      return field.delegate?.textField?(field, shouldChangeCharactersIn: range, replacementString: replacement) ?? true
+    }
+    if let view = input as? UITextView {
+      return view.delegate?.textView?(view, shouldChangeTextIn: range, replacementText: replacement) ?? true
+    }
+    return true
   }
 
   private func send(points: [CGPoint]) throws -> any Promise<Void> {
@@ -38,7 +64,9 @@ final class HybridNutlDriver: HybridNutlDriverSpec {
     }
     DispatchQueue.main.asyncAfter(deadline: .now() + delay + 0.05) {
       touch.send(.ended, at: points[points.count - 1])
-      DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { promise.resolve(result: ()) }
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) {
+        KeyboardTransitions.shared.whenFinished { promise.resolve(result: ()) }
+      }
     }
     return promise
   }
@@ -57,6 +85,27 @@ final class HybridNutlDriver: HybridNutlDriverSpec {
     }
     guard let input = find(try keyWindow()) as? any UIKeyInput else { throw RuntimeError("No focused text input") }
     return input
+  }
+}
+
+/// Tracks the keyboard's show and hide animations, so a touch can wait for the one it starts.
+private final class KeyboardTransitions {
+  static let shared = KeyboardTransitions()
+  private var isMoving = false
+
+  private init() {
+    let center = NotificationCenter.default
+    for name in [UIResponder.keyboardWillShowNotification, UIResponder.keyboardWillHideNotification] {
+      center.addObserver(forName: name, object: nil, queue: nil) { [weak self] _ in self?.isMoving = true }
+    }
+    for name in [UIResponder.keyboardDidShowNotification, UIResponder.keyboardDidHideNotification] {
+      center.addObserver(forName: name, object: nil, queue: nil) { [weak self] _ in self?.isMoving = false }
+    }
+  }
+
+  func whenFinished(timeout: TimeInterval = 2, _ done: @escaping () -> Void) {
+    if !isMoving || timeout <= 0 { return done() }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.016) { self.whenFinished(timeout: timeout - 0.016, done) }
   }
 }
 
