@@ -1,5 +1,6 @@
 import { cleanup as harnessCleanup, render as harnessRender } from 'nitro-ui-harness'
-import { Component, type ComponentType, type ReactElement, type ReactNode } from 'react'
+import { MountedTree } from 'nitro-ui-renderer/testing'
+import { createRef, type ComponentType, type ReactElement } from 'react'
 
 import { clearRenderResult, setRenderResult } from '../screen'
 import { within } from '../within'
@@ -8,26 +9,11 @@ import { settle } from './settle'
 
 export type RenderOptions = { wrapper?: ComponentType<{ children: ReactElement }> }
 
-class Probe extends Component<{ children: ReactNode; onProbe: (probe: Probe | null) => void }> {
-  componentDidMount() {
-    this.props.onProbe(this)
-  }
-  componentWillUnmount() {
-    this.props.onProbe(null)
-  }
-  render() {
-    return this.props.children
-  }
-}
-
 export async function render(element: ReactElement, { wrapper: Wrapper }: RenderOptions = {}) {
-  let probe: Probe | null = null
-  const tree = new HostTree(() => probe)
-  const onProbe = (next: Probe | null) => {
-    probe = next
-  }
+  const mountedTree = createRef<MountedTree>()
+  const tree = new HostTree(() => mountedTree.current)
   const wrap = (child: ReactElement) => (
-    <Probe onProbe={onProbe}>{Wrapper ? <Wrapper>{child}</Wrapper> : child}</Probe>
+    <MountedTree ref={mountedTree}>{Wrapper ? <Wrapper>{child}</Wrapper> : child}</MountedTree>
   )
 
   const view = await harnessRender(wrap(element))
